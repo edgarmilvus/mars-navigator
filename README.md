@@ -6,7 +6,7 @@ An interactive 3D globe of Mars in a single web page: latitude and longitude, MO
 
 ![Mars Navigator globe](screenshot-globe.png)
 
-![Mars Navigator close-up](screenshot-detail.png)
+![Mars Navigator close-up](screenshot-detail-2.png)
 
 ## What it does
 

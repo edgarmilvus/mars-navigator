@@ -630,6 +630,7 @@
   let baseDistance = 4.45;
   let distance = baseDistance;
   let targetDistance = baseDistance;
+  let pendingZoomDistance = null;
   let hasUserZoomed = false;
   let panelRects = [];
   camera.position.set(0, 0, distance);
@@ -1141,7 +1142,7 @@
   function loadHiResTexture() {
     if (hiResState !== 'idle') return;
     hiResState = 'loading';
-    showDetail('Loading 8K surface detail and MOLA relief…', 'loading');
+    showDetail('Loading 8K detail and MOLA relief… zoom unlocks when ready', 'loading');
 
     const script = document.createElement('script');
     script.src = 'mars-8k.js';
@@ -1163,6 +1164,10 @@
         if (finished) return;
         finished = true;
         hiResState = 'ready';
+        if (pendingZoomDistance !== null) {
+          targetDistance = Math.max(maxZoomMinDistance(), pendingZoomDistance);
+          pendingZoomDistance = null;
+        }
         showDetail(message, 'ready');
       }
 
@@ -1458,6 +1463,7 @@
     yaw = INITIAL_YAW;
     pitch = INITIAL_PITCH;
     targetDistance = baseDistance;
+    pendingZoomDistance = null;
     hasUserZoomed = false;
     focusAnim = null;
     setActiveMission(null);
@@ -1525,11 +1531,24 @@
     canvas.classList.remove('dragging');
   });
 
+  function maxZoomMinDistance() {
+    if (hiResState !== 'ready') return 3.8;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    return dpr > 1.2 ? 1.8 : 1.25;
+  }
+
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
     hasUserZoomed = true;
-    targetDistance = Math.max(1.25, Math.min(11, targetDistance * Math.exp(e.deltaY * 0.0012)));
-    if (targetDistance < 3.5) loadHiResTexture();
+    const next = Math.max(1.25, Math.min(11, targetDistance * Math.exp(e.deltaY * 0.0012)));
+    if (hiResState === 'ready') {
+      targetDistance = Math.max(maxZoomMinDistance(), next);
+      pendingZoomDistance = null;
+    } else {
+      pendingZoomDistance = next < 3.8 ? next : null;
+      targetDistance = Math.max(3.8, next);
+      if (e.deltaY < 0) loadHiResTexture();
+    }
   }, { passive: false });
 
   // --- Animation -----------------------------------------------------------------
@@ -1579,6 +1598,7 @@
         yaw: yaw,
         pitch: pitch,
         distance: distance,
+        targetDistance: targetDistance,
         baseDistance: baseDistance,
         autoSpin: autoSpin,
         gridVisible: gridVisible,

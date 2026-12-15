@@ -24,7 +24,7 @@ An interactive 3D globe of Mars in a single web page: latitude and longitude, MO
 | Action | Control |
 | --- | --- |
 | Rotate the globe | Drag with the mouse or one finger |
-| Zoom in / out | Scroll wheel or trackpad; maximum close-up at camera distance 1.25 |
+| Zoom in / out | Scroll wheel or trackpad. On standard displays the closest view is camera distance 1.25; on high-DPI displays it stops at 1.8 so the 8K texture stays sharp. While the 8K detail is loading, zoom is held at 3.8 and continues automatically when it is ready. |
 | Pause / resume the rotation | **Pause rotation** / **Resume rotation** |
 | Show / hide the 30° grid | **Hide 30° grid** / **Show 30° grid** |
 | Reset the view | **Reset view** |
@@ -104,5 +104,6 @@ The application code and documentation are released under the [MIT License](LICE
 
 - The elevation readout uses a 1024×512 downsampled MOLA grid, so it is approximate (labelled as such in the UI).
 - Local solar time is a mean/true solar time model, not a Mars mission clock; it uses the current leap-second offset and does not account for local topography.
-- The 8K and relief detail is loaded on demand; on a slow connection the status badge may stay visible for a few seconds.
+- The 8K and relief detail is loaded on demand; on a slow connection the status badge may stay visible for a few seconds and zoom pauses at a medium distance until the detail is ready.
+- On high-DPI screens the maximum zoom is capped at camera distance 1.8 so that one screen pixel does not cover several 8K texture pixels. Standard displays can reach 1.25.
 - The globe is a visualisation, not a navigation or mission-planning tool.

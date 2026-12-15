@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mars Navigator</title>
+<style>
+  :root {
+    --bg: #060405;
+    --panel: rgba(18, 13, 15, 0.76);
+    --border: rgba(255, 255, 255, 0.12);
+    --text: #f3ece7;
+    --muted: #b9aaa1;
+    --gold: #ffd166;
+    --cyan: #4cc9f0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    background: radial-gradient(ellipse at 58% 42%, #1a1013 0%, #0c0709 48%, #050304 100%);
+  }
+  .loading {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at 50% 45%, #1a1013 0%, #0c0709 55%, #050304 100%);
+    transition: opacity 0.6s ease, visibility 0.6s ease;
+  }
+  .loading.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .loading-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 9px;
+    padding: 24px;
+  }
+  .loading-orbit {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.1);
+    border-top-color: #ff8a5c;
+    animation: loading-spin 1.1s linear infinite;
+    margin-bottom: 5px;
+  }
+  .loading-inner h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: 0.01em; }
+  .loading-inner p { margin: 0; font-size: 12.5px; color: var(--muted); }
+  .loading-bar {
+    width: 220px;
+    height: 3px;
+    margin-top: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .loading-bar i {
+    display: block;
+    width: 38%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #ff8a5c, #ffd166);
+    animation: loading-slide 1.5s ease-in-out infinite;
+  }
+  @keyframes loading-spin { to { transform: rotate(360deg); } }
+  @keyframes loading-slide {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(390%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-orbit, .loading-bar i { animation: none; }
+  }
+  #scene {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+  }
+  #scene.dragging { cursor: grabbing; }
+  #labels {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .label {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transform: translate(10px, -50%);
+    white-space: nowrap;
+    will-change: left, top, opacity;
+    padding: 4px 8px 4px 6px;
+    border-radius: 8px;
+    background: rgba(12, 8, 10, 0.68);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .label:hover, .label:focus-visible {
+    background: rgba(20, 13, 16, 0.9);
+    border-color: rgba(76, 201, 240, 0.5);
+    outline: none;
+  }
+  .label-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--c, #ffffff);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 8px rgba(255, 255, 255, 0.3);
+  }
+  .label-dot.hollow {
+    background: transparent;
+    border: 1.7px solid var(--c, #ffffff);
+    box-shadow: none;
+  }
+  .label-text { display: flex; flex-direction: column; line-height: 1.18; }
+  .label-text b { font-size: 12px; font-weight: 600; letter-spacing: 0.01em; color: #fff; }
+  .label-text small { font-size: 10.5px; color: #cbbdb4; font-variant-numeric: tabular-nums; }
+
+  .side {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 312px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  }
+  .intro { padding: 14px 16px 15px; }
+  .intro h1 { margin: 0 0 6px; font-size: 16px; font-weight: 650; letter-spacing: 0.01em; }
+  .intro p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+  .legend { padding: 13px 16px 14px; }
+  .legend ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+  .legend li { display: flex; align-items: center; gap: 10px; font-size: 12.5px; line-height: 1.35; color: #eadfd8; }
+  .legend li b { font-weight: 600; color: #fff; }
+  .swatch { width: 14px; height: 14px; flex: none; border-radius: 4px; display: inline-block; }
+  .swatch.eq { background: var(--gold); box-shadow: 0 0 10px rgba(255, 209, 102, 0.35); }
+  .swatch.pm { background: var(--cyan); box-shadow: 0 0 10px rgba(76, 201, 240, 0.35); }
+  .swatch.grid {
+    background:
+      repeating-linear-gradient(0deg, transparent 0 3px, rgba(255, 255, 255, 0.45) 3px 4px),
+      repeating-linear-gradient(90deg, transparent 0 3px, rgba(255, 255, 255, 0.45) 3px 4px);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+  .legend .note {
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .legend .note b { color: #e8ddd6; font-weight: 600; }
+  .inspector { padding: 12px 16px 13px; pointer-events: auto; }
+  .inspector h2 { margin: 0 0 3px; font-size: 13.5px; font-weight: 650; letter-spacing: 0.01em; }
+  .inspector-hint { margin: 0; font-size: 11px; line-height: 1.4; color: var(--muted); }
+  .readout {
+    margin: 9px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+  }
+  .readout div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+  .readout dt { color: var(--muted); }
+  .readout dd {
+    margin: 0;
+    color: #f1e7df;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .readout-note {
+    margin: 6px 0 0;
+    font-size: 9.5px;
+    line-height: 1.4;
+    color: rgba(210, 190, 180, 0.56);
+  }
+  .relief-control {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .relief-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 5px;
+    font-size: 11.5px;
+    color: #d8cbc2;
+  }
+  .relief-head label { color: var(--muted); }
+  .relief-head output { color: #fff; font-variant-numeric: tabular-nums; }
+  #reliefSlider {
+    width: 100%;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+    accent-color: #ff8a5c;
+    cursor: pointer;
+  }
+  .micro {
+    margin: 4px 0 0;
+    font-size: 9.5px;
+    line-height: 1.4;
+    color: rgba(210, 190, 180, 0.56);
+  }
+
+  /* Surface missions panel */
+  .missions {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    width: 284px;
+    max-height: calc(100vh - 36px);
+    padding: 13px 12px 11px 14px;
+    display: flex;
+    flex-direction: column;
+    z-index: 2;
+  }
+  .missions[hidden] { display: none; }
+  .missions-head { padding-right: 6px; }
+  .missions h2 { margin: 0 0 3px; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; }
+  .missions-count { margin: 0 0 5px; font-size: 11px; color: var(--muted); }
+  .missions-sub { margin: 0 0 8px; font-size: 11px; line-height: 1.4; color: var(--muted); }
+  .key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 0 6px 8px 2px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 10.5px;
+    color: #cdbfb6;
+  }
+  .key span { display: inline-flex; align-items: center; gap: 5px; }
+  .site-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+    display: inline-block;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .site-dot.hollow {
+    background: transparent;
+    border: 2px solid var(--c);
+    box-shadow: none;
+  }
+  .key .site-dot { width: 7px; height: 7px; box-shadow: none; }
+  .mission-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 4px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    overflow-y: auto;
+    min-height: 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+  .mission-list::-webkit-scrollbar { width: 6px; }
+  .mission-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 999px; }
+  .mission-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
+    text-decoration: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 3px 7px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .mission-row:hover { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.12); }
+  .mission-row:active { transform: none; }
+  .mission-row.active { background: rgba(76, 201, 240, 0.13); border-color: rgba(76, 201, 240, 0.45); }
+  .mission-row:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  .mission-row .site-dot { width: 9px; height: 9px; }
+  .mission-text { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+  .mission-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+  .mission-name { font-weight: 600; color: #fff; font-size: 12px; line-height: 1.2; }
+  .mission-meta { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .mission-coords { font-size: 10px; color: #cbbdb4; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .external {
+    margin-left: auto;
+    flex: none;
+    font-size: 10px;
+    color: rgba(210, 190, 180, 0.45);
+  }
+  .mission-row:hover .external { color: #fff; }
+  .missions-note {
+    margin: 8px 4px 0 2px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 9.5px;
+    line-height: 1.4;
+    color: rgba(210, 190, 180, 0.62);
+  }
+
+  .controls {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(92vw, 640px);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; pointer-events: auto; }
+  button {
+    font: inherit;
+    font-size: 12.5px;
+    color: #f1e8e2;
+    background: rgba(24, 17, 19, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 8px 14px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  }
+  .buttons button:hover { background: rgba(48, 32, 36, 0.92); border-color: rgba(255, 255, 255, 0.32); }
+  .buttons button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .hint {
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--muted);
+    text-align: center;
+    background: rgba(10, 7, 8, 0.62);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    max-width: 100%;
+    pointer-events: none;
+  }
+  .detail-status {
+    position: fixed;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(18, 13, 15, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    font-size: 11.5px;
+    color: #e9ded8;
+    z-index: 3;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+  .detail-status[hidden] { display: none; }
+  .detail-status.is-done {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+  .detail-spinner {
+    width: 11px;
+    height: 11px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-top-color: var(--gold);
+    animation: loading-spin 0.9s linear infinite;
+  }
+  .detail-status.is-ready .detail-spinner { border-color: #7ee787; animation: none; }
+  .detail-status.is-error .detail-spinner { border-color: #ff6b6b; animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .loading-orbit, .loading-bar i, .detail-spinner { animation: none; }
+  }
+  @media (max-width: 760px) {
+    .side { width: min(312px, calc(100vw - 36px)); }
+    .legend { display: none; }
+    .missions { display: none; }
+    .intro p { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="loading" class="loading">
+  <div class="loading-inner">
+    <div class="loading-orbit" aria-hidden="true"></div>
+    <h1>Mars Navigator</h1>
+    <p>Loading the globe and its surface texture…</p>
+    <div class="loading-bar" aria-hidden="true"><i></i></div>
+  </div>
+</div>
+
+<canvas id="scene" aria-label="Rotating globe of Mars with latitude and longitude grid and mission landing sites"></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<div class="side">
+  <header class="panel intro">
+    <h1>Mars Navigator</h1>
+    <p>The globe rotates to show the Martian geographic grid: the equator, the prime meridian anchored at Airy-0 crater, and the poles. Drag to rotate and zoom in for the 8K surface texture. Click a mission to turn the globe to its landing site, or any label to open Wikipedia in a new tab.</p>
+  </header>
+  <aside class="panel legend" aria-label="Map legend">
+    <ul>
+      <li><span class="swatch eq"></span><div><b>Equator</b> · latitude 0°</div></li>
+      <li><span class="swatch pm"></span><div><b>Prime meridian at Airy-0</b> · longitude 0°</div></li>
+      <li><span class="swatch grid"></span><div><b>Grid</b> · parallels and meridians every 30°</div></li>
+    </ul>
+    <p class="note">White dots mark reference features and poles. Longitude is positive east. Elevations are measured from the <b>areoid</b>, Mars's geoid; planetographic latitude differs from planetocentric latitude by at most 0.2°.</p>
+  </aside>
+  <aside class="panel inspector" aria-label="Cursor readout and relief">
+    <h2>Cursor</h2>
+    <p class="inspector-hint" id="cursorHint">Hover the globe to read coordinates, elevation and local solar time.</p>
+    <dl class="readout" id="cursorReadout">
+      <div><dt>Latitude</dt><dd id="readLat">—</dd></div>
+      <div><dt>Longitude</dt><dd id="readLon">—</dd></div>
+      <div><dt>Elevation</dt><dd id="readElev">—</dd></div>
+      <div><dt>Local true solar time</dt><dd id="readTime">—</dd></div>
+    </dl>
+    <p class="readout-note">Approximate elevation above the areoid, from the MOLA 16 ppd grid.</p>
+    <div class="relief-control">
+      <div class="relief-head"><label for="reliefSlider">Relief</label><output id="reliefValue" for="reliefSlider">2×</output></div>
+      <input id="reliefSlider" type="range" min="0" max="4" step="0.5" value="2" aria-describedby="reliefHint">
+      <p class="micro" id="reliefHint">MOLA elevation, vertically exaggerated. 0 turns relief off.</p>
+    </div>
+  </aside>
+</div>
+
+<aside id="missions" class="panel missions" aria-label="Mars surface missions">
+  <div class="missions-head">
+    <h2>Surface missions</h2>
+    <p class="missions-count"><span id="missionCount">16</span> landing sites · newest first</p>
+    <p class="missions-sub">Click a mission to focus its site and open Wikipedia in a new tab. Filled dot: successful; hollow dot: crashed or lost contact.</p>
+  </div>
+  <div class="key" aria-label="Agencies">
+    <span><i class="site-dot" style="--c:#3fa9ff"></i>NASA</span>
+    <span><i class="site-dot" style="--c:#ff6b6b"></i>USSR</span>
+    <span><i class="site-dot" style="--c:#e879f9"></i>ESA</span>
+    <span><i class="site-dot" style="--c:#7ee787"></i>CNSA</span>
+  </div>
+  <ol id="missionList" class="mission-list"></ol>
+  <p class="missions-note">Deep Space 2 (1999) has no confirmed impact site. Landing sites from NASA, HiRISE, NSSDCA, ESA and CNSA, via azmth.space (CC BY 4.0). Texture: Solar System Scope (CC BY 4.0). Grid: IAU / USGS; elevation: NASA MOLA.</p>
+</aside>
+
+<div class="controls">
+  <div class="buttons" role="group" aria-label="Globe controls">
+    <button id="toggleSpin" type="button" data-hint="Stops the globe wherever you like so you can read coordinates calmly.">Pause rotation</button>
+    <button id="toggleGrid" type="button" data-hint="Hides the 30° parallels and meridians; the equator and prime meridian stay visible.">Hide 30° grid</button>
+    <button id="resetView" type="button" data-hint="Returns the globe, zoom and tilt to the starting view.">Reset view</button>
+    <button id="toggleMissions" type="button" data-hint="Hides the surface missions panel and every mission marker on the globe; reference features stay visible.">Hide missions</button>
+  </div>
+  <p id="hint" class="hint">Drag the globe to rotate it, zoom in for the 8K surface detail, or click a mission to focus its landing site.</p>
+</div>
+
+<div id="detailStatus" class="detail-status" role="status" aria-live="polite" hidden>
+  <span class="detail-spinner" aria-hidden="true"></span>
+  <span id="detailStatusText">Loading 8K surface detail…</span>
+</div>
+
+<script>/*__THREE_JS__*/</script>
+<script>
+(function () {
+  'use strict';
+
+  const MARS_TEXTURE = "__MARS_TEXTURE__";
+  const MOLA_HEIGHT_URL = "__MOLA_HEIGHT__";
+  const MOLA_MIN = -8177;
+  const MOLA_MAX = 21171;
+  const PITCH_LIMIT = 1.35;
+
+  const AGENCY_COLORS = {
+    NASA: '#3fa9ff',
+    USSR: '#ff6b6b',
+    ESA: '#e879f9',
+    CNSA: '#7ee787'
+  };
+
+  function formatCoord(lat, lon, decimals) {
+    const d = decimals === undefined ? 1 : decimals;
+    function trim(v) {
+      return parseFloat(Math.abs(v).toFixed(d)).toString();
+    }
+    const latTxt = trim(lat) + '° ' + (lat >= 0 ? 'N' : 'S');
+    const lonTxt = trim(lon) + '° ' + (lon >= 0 && lon <= 360 ? 'E' : 'W');
+    return latTxt + ' · ' + lonTxt;
+  }
+
+  const FEATURES = [
+    { id: 'airy',    name: 'Airy-0',           coords: '0° · 0° · prime meridian', lat: 0,     lon: 0,     labelColor: '#4cc9f0', big: true,  priority: 100 },
+    { id: 'north',   name: 'North pole',       coords: '90° N',                    lat: 90,    lon: 0,     labelColor: '#ffffff', priority: 90 },
+    { id: 'south',   name: 'South pole',       coords: '90° S',                    lat: -90,   lon: 0,     labelColor: '#ffffff', priority: 90 },
+    { id: 'olympus', name: 'Olympus Mons',     coords: '18.7° N · 226.5° E',       lat: 18.65, lon: 226.5, labelColor: '#ffffff', priority: 75 },
+    { id: 'valles',  name: 'Valles Marineris', coords: '14° S · 301° E',           lat: -14,   lon: 301,   labelColor: '#ffffff', priority: 75 },
+    { id: 'hellas',  name: 'Hellas Planitia',  coords: '42.4° S · 70.5° E',        lat: -42.4, lon: 70.5,  labelColor: '#ffffff', priority: 75 }
+  ];
+
+  const MISSIONS = [
+    { id: 'mars2',         name: 'Mars 2',                label: 'Mars 2',         agency: 'USSR', year: 1971, lat: -45,      lon: 47,      status: 'lost',   note: 'Crashed on arrival; estimated site.' },
+    { id: 'mars3',         name: 'Mars 3',                label: 'Mars 3',         agency: 'USSR', year: 1971, lat: -45,      lon: 202,     status: 'lost',   note: 'Soft-landed, contact lost after 14.5 seconds.' },
+    { id: 'mars6',         name: 'Mars 6',                label: 'Mars 6',         agency: 'USSR', year: 1974, lat: -23.9,    lon: 340.58,  status: 'lost',   note: 'Contact lost during descent; estimated site.' },
+    { id: 'viking1',       name: 'Viking 1',              label: 'Viking 1',       agency: 'NASA', year: 1976, lat: 22.273,   lon: 312.054, status: 'landed', note: 'First successful landing on Mars.' },
+    { id: 'viking2',       name: 'Viking 2',              label: 'Viking 2',       agency: 'NASA', year: 1976, lat: 47.6673,  lon: 134.2809, status: 'landed', note: 'Landed in Utopia Planitia.' },
+    { id: 'pathfinder',    name: 'Pathfinder & Sojourner', label: 'Pathfinder',    agency: 'NASA', year: 1997, lat: 19.13,    lon: 326.78,  status: 'landed', note: 'First rover on Mars.' },
+    { id: 'mpl',           name: 'Mars Polar Lander',     label: 'Mars Polar Lander', agency: 'NASA', year: 1999, lat: -76,   lon: 165,     status: 'lost',   note: 'Lost on landing; aim point shown.' },
+    { id: 'beagle2',       name: 'Beagle 2',              label: 'Beagle 2',       agency: 'ESA',  year: 2003, lat: 11.529,   lon: 90.431,  status: 'lost',   note: 'Landed but never transmitted; located from orbit in 2015.' },
+    { id: 'spirit',        name: 'Spirit',                label: 'Spirit',         agency: 'NASA', year: 2004, lat: -14.5692, lon: 175.4729, status: 'landed', note: 'Landed in Gusev Crater.' },
+    { id: 'opportunity',   name: 'Opportunity',           label: 'Opportunity',    agency: 'NASA', year: 2004, lat: -1.946,   lon: 354.473, status: 'landed', note: 'Landed in Meridiani Planum.' },
+    { id: 'phoenix',       name: 'Phoenix',               label: 'Phoenix',        agency: 'NASA', year: 2008, lat: 68.22,    lon: 234.25,  status: 'landed', note: 'Landed in the northern arctic plains.' },
+    { id: 'curiosity',     name: 'Curiosity',             label: 'Curiosity',      agency: 'NASA', year: 2012, lat: -4.5895,  lon: 137.4416, status: 'landed', note: 'Landed in Gale Crater.' },
+    { id: 'schiaparelli',  name: 'Schiaparelli EDM',      label: 'Schiaparelli',   agency: 'ESA',  year: 2016, lat: -2.07,    lon: 353.79,  status: 'lost',   note: 'Crashed on landing; impact scar located by HiRISE.' },
+    { id: 'insight',       name: 'InSight',               label: 'InSight',        agency: 'NASA', year: 2018, lat: 4.502,    lon: 135.623, status: 'landed', note: 'Landing in Elysium Planitia.' },
+    { id: 'perseverance',  name: 'Perseverance & Ingenuity', label: 'Perseverance', agency: 'NASA', year: 2021, lat: 18.4446, lon: 77.4509, status: 'landed', note: 'Landed in Jezero Crater; Ingenuity flew from here.' },
+    { id: 'zhurong',       name: 'Zhurong (Tianwen-1)',   label: 'Zhurong',        agency: 'CNSA', year: 2021, lat: 25.066,   lon: 109.925, status: 'landed', note: 'Landed in southern Utopia Planitia.' }
+  ];
+
+  const WIKI = {
+    airy: 'https://en.wikipedia.org/wiki/Airy-0',
+    north: 'https://en.wikipedia.org/wiki/Planum_Boreum',
+    south: 'https://en.wikipedia.org/wiki/Planum_Australe',
+    olympus: 'https://en.wikipedia.org/wiki/Olympus_Mons',
+    valles: 'https://en.wikipedia.org/wiki/Valles_Marineris',
+    hellas: 'https://en.wikipedia.org/wiki/Hellas_Planitia',
+    mars2: 'https://en.wikipedia.org/wiki/Mars_2',
+    mars3: 'https://en.wikipedia.org/wiki/Mars_3',
+    mars6: 'https://en.wikipedia.org/wiki/Mars_6',
+    viking1: 'https://en.wikipedia.org/wiki/Viking_1',
+    viking2: 'https://en.wikipedia.org/wiki/Viking_2',
+    pathfinder: 'https://en.wikipedia.org/wiki/Mars_Pathfinder',
+    mpl: 'https://en.wikipedia.org/wiki/Mars_Polar_Lander',
+    beagle2: 'https://en.wikipedia.org/wiki/Beagle_2',
+    spirit: 'https://en.wikipedia.org/wiki/Spirit_(rover)',
+    opportunity: 'https://en.wikipedia.org/wiki/Opportunity_(rover)',
+    phoenix: 'https://en.wikipedia.org/wiki/Phoenix_(spacecraft)',
+    curiosity: 'https://en.wikipedia.org/wiki/Curiosity_(rover)',
+    schiaparelli: 'https://en.wikipedia.org/wiki/Schiaparelli_EDM',
+    insight: 'https://en.wikipedia.org/wiki/InSight',
+    perseverance: 'https://en.wikipedia.org/wiki/Perseverance_(rover)',
+    zhurong: 'https://en.wikipedia.org/wiki/Zhurong_(rover)'
+  };
+
+  function latLonToVector3(latDeg, lonDeg, radius) {
+    const lat = THREE.MathUtils.degToRad(latDeg);
+    const lon = THREE.MathUtils.degToRad(lonDeg);
+    const r = radius === undefined ? 1 : radius;
+    return new THREE.Vector3(
+      r * Math.cos(lat) * Math.sin(lon),
+      r * Math.sin(lat),
+      r * Math.cos(lat) * Math.cos(lon)
+    );
+  }
+
+  function shortestAngle(delta) {
+    const twoPi = Math.PI * 2;
+    return ((delta + Math.PI) % twoPi + twoPi) % twoPi - Math.PI;
+  }
+
+  // --- Renderer, scene, camera -------------------------------------------------
+  const canvas = document.getElementById('scene');
+  const labelsContainer = document.getElementById('labels');
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 300);
+
+  let baseDistance = 4.45;
+  let distance = baseDistance;
+  let targetDistance = baseDistance;
+  let hasUserZoomed = false;
+  let panelRects = [];
+  camera.position.set(0, 0, distance);
+
+  function computeBaseDistance() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const sideEl = document.querySelector('.side');
+    const missionsEl = document.getElementById('missions');
+    const sideRect = sideEl ? sideEl.getBoundingClientRect() : { right: 0 };
+    const missionsRect = missionsEl ? missionsEl.getBoundingClientRect() : null;
+    const missionsVisible = !!(missionsRect && missionsRect.width > 0 && w > 760);
+    const leftOccupied = sideRect.right + 14;
+    const rightOccupied = missionsVisible ? (w - missionsRect.left) + 14 : 14;
+    const cx = w / 2;
+    const radiusAvailable = Math.min(cx - leftOccupied, (w - rightOccupied) - cx) - 8;
+    const fov = w / h < 0.9 ? 46 : 38;
+    const focal = (h / 2) / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+    const fit = (focal * 1.08) / Math.max(130, radiusAvailable);
+    return Math.max(4.45, Math.min(8.6, fit));
+  }
+
+  function refreshPanelRects() {
+    panelRects = [];
+    const selectors = ['.side', '#missions', '.buttons', '.hint'];
+    selectors.forEach(function (sel) {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return;
+      panelRects.push({ left: r.left - 6, top: r.top - 6, right: r.right + 6, bottom: r.bottom + 6 });
+    });
+  }
+
+  function resize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w / h < 0.9 ? 46 : 38;
+    camera.updateProjectionMatrix();
+    baseDistance = computeBaseDistance();
+    if (!hasUserZoomed) {
+      distance = baseDistance;
+      targetDistance = baseDistance;
+    }
+    refreshPanelRects();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Stars -------------------------------------------------------------------
+  const starGeo = new THREE.BufferGeometry();
+  const starCount = 1100;
+  const starPositions = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const u = Math.random() * 2 - 1;
+    const phi = Math.random() * Math.PI * 2;
+    const s = Math.sqrt(1 - u * u);
+    const r = 26 + Math.random() * 60;
+    starPositions[i * 3] = r * s * Math.cos(phi);
+    starPositions[i * 3 + 1] = r * u;
+    starPositions[i * 3 + 2] = r * s * Math.sin(phi);
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
+    color: 0xf5e9e0,
+    size: 0.17,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false
+  }));
+  scene.add(stars);
+
+  // --- Lights ------------------------------------------------------------------
+  scene.add(new THREE.AmbientLight(0xffffff, 0.34));
+  const sun = new THREE.DirectionalLight(0xfff0e0, 1.15);
+  sun.position.set(4, 2.4, 5);
+  scene.add(sun);
+  const rim = new THREE.DirectionalLight(0x7fa8ff, 0.2);
+  rim.position.set(-5, -1, -2);
+  scene.add(rim);
+
+  // --- Mars --------------------------------------------------------------------
+  const marsGroup = new THREE.Group();
+  scene.add(marsGroup);
+
+  function createSphereGeometry(radius, segLon, segLat) {
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    for (let i = 0; i <= segLat; i++) {
+      const lat = -90 + (i / segLat) * 180;
+      for (let j = 0; j <= segLon; j++) {
+        const lon = -180 + (j / segLon) * 360;
+        const p = latLonToVector3(lat, lon, radius);
+        positions.push(p.x, p.y, p.z);
+        normals.push(p.x / radius, p.y / radius, p.z / radius);
+        uvs.push(j / segLon, i / segLat);
+      }
+    }
+    const stride = segLon + 1;
+    for (let i = 0; i < segLat; i++) {
+      for (let j = 0; j < segLon; j++) {
+        const a = i * stride + j;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    return geo;
+  }
+
+  const marsTexture = new THREE.TextureLoader().load(MARS_TEXTURE, function () {
+    textureReady = true;
+  }, undefined, function () {
+    const note = document.querySelector('#loading p');
+    if (note) note.textContent = 'The Mars texture could not be loaded.';
+  });
+  marsTexture.encoding = THREE.sRGBEncoding;
+  marsTexture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  marsTexture.wrapS = THREE.RepeatWrapping;
+
+  const marsMaterial = new THREE.MeshStandardMaterial({
+    map: marsTexture,
+    roughness: 0.96,
+    metalness: 0
+  });
+  const mars = new THREE.Mesh(createSphereGeometry(1, 256, 160), marsMaterial);
+  marsGroup.add(mars);
+
+  // MOLA relief: the 1K preview is embedded; the 4K version arrives with the 8K texture.
+  let molaSampler = null;
+  let reliefStrength = 2;
+
+  function buildMolaSampler(image) {
+    if (!image || !image.width || !image.height) return;
+    const c = document.createElement('canvas');
+    c.width = image.width;
+    c.height = image.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    ctx.drawImage(image, 0, 0);
+    try {
+      molaSampler = {
+        width: c.width,
+        height: c.height,
+        data: ctx.getImageData(0, 0, c.width, c.height).data
+      };
+    } catch (err) {
+      molaSampler = null;
+    }
+  }
+
+  function sampleMolaElevation(latDeg, lonDeg) {
+    if (!molaSampler) return null;
+    const w = molaSampler.width;
+    const h = molaSampler.height;
+    const data = molaSampler.data;
+    let u = (lonDeg + 180) / 360;
+    u = ((u % 1) + 1) % 1;
+    const v = Math.max(0, Math.min(1, (90 - latDeg) / 180));
+    const px = u * w - 0.5;
+    const py = v * (h - 1);
+    const fx = px - Math.floor(px);
+    const fy = py - Math.floor(py);
+    const x0 = ((Math.floor(px) % w) + w) % w;
+    const x1 = (x0 + 1) % w;
+    const y0 = Math.max(0, Math.min(h - 1, Math.floor(py)));
+    const y1 = Math.min(h - 1, y0 + 1);
+    const i00 = (y0 * w + x0) * 4;
+    const i10 = (y0 * w + x1) * 4;
+    const i01 = (y1 * w + x0) * 4;
+    const i11 = (y1 * w + x1) * 4;
+    const g00 = data[i00];
+    const g10 = data[i10];
+    const g01 = data[i01];
+    const g11 = data[i11];
+    const g = (g00 * (1 - fx) + g10 * fx) * (1 - fy) + (g01 * (1 - fx) + g11 * fx) * fy;
+    return MOLA_MIN + (g / 255) * (MOLA_MAX - MOLA_MIN);
+  }
+
+  function applyRelief() {
+    marsMaterial.bumpScale = reliefStrength * 0.02;
+  }
+
+  const molaHeightTexture = new THREE.TextureLoader().load(MOLA_HEIGHT_URL, function () {
+    buildMolaSampler(molaHeightTexture.image);
+    applyRelief();
+  }, undefined, function () {
+    marsMaterial.bumpScale = 0;
+  });
+  molaHeightTexture.wrapS = THREE.RepeatWrapping;
+  marsMaterial.bumpMap = molaHeightTexture;
+  marsMaterial.needsUpdate = true;
+  applyRelief();
+
+  // Thin additive rim glow.
+  const glowMaterial = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(0xff7a45) } },
+    vertexShader: [
+      'varying vec3 vNormal;',
+      'varying vec3 vViewPos;',
+      'void main() {',
+      '  vNormal = normalize(normalMatrix * normal);',
+      '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+      '  vViewPos = mv.xyz;',
+      '  gl_Position = projectionMatrix * mv;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'varying vec3 vNormal;',
+      'varying vec3 vViewPos;',
+      'uniform vec3 color;',
+      'void main() {',
+      '  vec3 viewDir = normalize(-vViewPos);',
+      '  float intensity = pow(1.0 - abs(dot(vNormal, viewDir)), 3.0);',
+      '  gl_FragColor = vec4(color, intensity * 0.55);',
+      '}'
+    ].join('\n'),
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false
+  });
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(1.04, 64, 48), glowMaterial);
+  scene.add(glow);
+
+  // --- Grid (every 30 degrees, without equator and prime meridian) -------------
+  const gridGroup = new THREE.Group();
+  marsGroup.add(gridGroup);
+
+  function addLine(points, color, opacity) {
+    const geo = new THREE.BufferGeometry().setFromPoints(points);
+    const mat = new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: opacity, depthWrite: false });
+    const line = new THREE.Line(geo, mat);
+    gridGroup.add(line);
+    return line;
+  }
+
+  for (let lat = -60; lat <= 60; lat += 30) {
+    if (lat === 0) continue;
+    const pts = [];
+    for (let lon = -180; lon <= 180; lon += 4) {
+      pts.push(latLonToVector3(lat, lon, 1.003));
+    }
+    addLine(pts, 0xffffff, 0.22);
+  }
+  for (let lon = 30; lon < 360; lon += 30) {
+    const pts = [];
+    for (let lat = -90; lat <= 90; lat += 4) {
+      pts.push(latLonToVector3(lat, lon, 1.003));
+    }
+    addLine(pts, 0xffffff, 0.22);
+  }
+
+  // --- Highlighted equator and prime meridian as thin 3D tubes -----------------
+  function addTube(points, closed, radius, color) {
+    const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal');
+    const geo = new THREE.TubeGeometry(curve, closed ? 256 : 160, radius, 6, closed);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: color }));
+    marsGroup.add(mesh);
+    return mesh;
+  }
+
+  const equatorPoints = [];
+  for (let lon = 0; lon < 360; lon += 5) {
+    equatorPoints.push(latLonToVector3(0, lon, 1.004));
+  }
+  addTube(equatorPoints, true, 0.0052, 0xffd166);
+
+  const primeMeridianPoints = [];
+  for (let lat = -90; lat <= 90; lat += 4) {
+    primeMeridianPoints.push(latLonToVector3(lat, 0, 1.004));
+  }
+  addTube(primeMeridianPoints, false, 0.0048, 0x4cc9f0);
+
+  // --- Markers and HTML labels -------------------------------------------------
+  const labelItems = [];
+  const markerGeometry = new THREE.SphereGeometry(1, 14, 12);
+
+  function addLabelItem(cfg) {
+    const el = document.createElement('a');
+    el.className = 'label';
+    if (cfg.href) {
+      el.href = cfg.href;
+      el.target = '_blank';
+      el.rel = 'noopener noreferrer';
+      el.tabIndex = -1;
+      el.title = 'Open ' + cfg.name + ' on Wikipedia in a new tab';
+    }
+    const dot = document.createElement('span');
+    dot.className = 'label-dot' + (cfg.hollow ? ' hollow' : '');
+    dot.style.setProperty('--c', cfg.color);
+    const text = document.createElement('span');
+    text.className = 'label-text';
+    const name = document.createElement('b');
+    name.textContent = cfg.name;
+    const sub = document.createElement('small');
+    sub.textContent = cfg.sub;
+    text.appendChild(name);
+    text.appendChild(sub);
+    el.appendChild(dot);
+    el.appendChild(text);
+    labelsContainer.appendChild(el);
+
+    const item = {
+      el: el,
+      marker: cfg.marker,
+      local: latLonToVector3(cfg.lat, cfg.lon, 1.012),
+      priority: cfg.priority || 70,
+      mission: cfg.mission || null,
+      facing: -1,
+      x: 0,
+      y: 0,
+      w: 0,
+      h: 0
+    };
+    labelItems.push(item);
+    return item;
+  }
+
+  const whiteMarkerMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  FEATURES.forEach(function (f) {
+    const marker = new THREE.Mesh(markerGeometry, whiteMarkerMaterial);
+    marker.position.copy(latLonToVector3(f.lat, f.lon, 1.014));
+    marker.scale.setScalar(f.big ? 0.014 : 0.0105);
+    marsGroup.add(marker);
+    addLabelItem({
+      name: f.name,
+      sub: f.coords,
+      lat: f.lat,
+      lon: f.lon,
+      color: f.labelColor,
+      marker: marker,
+      priority: f.priority,
+      href: WIKI[f.id]
+    });
+  });
+
+  MISSIONS.forEach(function (m) {
+    const color = AGENCY_COLORS[m.agency];
+    const landed = m.status === 'landed';
+    const material = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(color),
+      transparent: !landed,
+      opacity: landed ? 1 : 0.7
+    });
+    const marker = new THREE.Mesh(markerGeometry, material);
+    marker.position.copy(latLonToVector3(m.lat, m.lon, 1.017));
+    marker.scale.setScalar(landed ? 0.0115 : 0.0098);
+    marsGroup.add(marker);
+    m._marker = marker;
+    m._labelItem = addLabelItem({
+      name: m.label,
+      sub: formatCoord(m.lat, m.lon),
+      lat: m.lat,
+      lon: m.lon,
+      color: color,
+      hollow: !landed,
+      marker: marker,
+      priority: 80,
+      mission: m,
+      href: WIKI[m.id]
+    });
+  });
+
+  function overlaps(a, b) {
+    return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+  }
+
+  const LABEL_DY_STEPS = [0, -1, 1, -2, 2];
+
+  function updateLabels() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const visible = [];
+    for (let i = 0; i < labelItems.length; i++) {
+      const item = labelItems[i];
+      const world = item.local.clone().applyMatrix4(marsGroup.matrixWorld);
+      const normal = world.clone().normalize();
+      const toCamera = camera.position.clone().sub(world).normalize();
+      const facing = normal.dot(toCamera);
+      item.facing = facing;
+      if (facing <= 0.004 || (item.mission && !missionsVisible)) {
+        item.el.style.display = 'none';
+        item.marker.visible = false;
+        continue;
+      }
+      item.marker.visible = true;
+      const projected = world.clone().project(camera);
+      item.x = (projected.x * 0.5 + 0.5) * w;
+      item.y = (-projected.y * 0.5 + 0.5) * h;
+      visible.push(item);
+    }
+
+    visible.sort(function (a, b) {
+      const pa = (a.mission && a.mission.id === activeMissionId) ? 1000 : a.priority;
+      const pb = (b.mission && b.mission.id === activeMissionId) ? 1000 : b.priority;
+      return pb - pa || b.facing - a.facing;
+    });
+
+    const placed = panelRects.slice();
+    for (let i = 0; i < visible.length; i++) {
+      const item = visible[i];
+      if (!item.w) {
+        item.el.style.display = 'flex';
+        item.w = item.el.offsetWidth || 80;
+        item.h = item.el.offsetHeight || 30;
+      }
+      let chosenDy = null;
+      for (let k = 0; k < LABEL_DY_STEPS.length; k++) {
+        const dy = LABEL_DY_STEPS[k] * (item.h + 4);
+        const rect = {
+          left: item.x + 10,
+          top: item.y + dy - item.h / 2,
+          right: item.x + 10 + item.w,
+          bottom: item.y + dy + item.h / 2
+        };
+        if (rect.left < 6 || rect.right > w - 6 || rect.top < 6 || rect.bottom > h - 6) continue;
+        let clash = false;
+        for (let j = 0; j < placed.length; j++) {
+          if (overlaps(rect, placed[j])) { clash = true; break; }
+        }
+        if (!clash) {
+          chosenDy = dy;
+          placed.push(rect);
+          break;
+        }
+      }
+      if (chosenDy === null) {
+        item.el.style.display = 'none';
+        continue;
+      }
+      const opacity = Math.max(0, Math.min(1, (item.facing - 0.004) / 0.035));
+      item.el.style.display = 'flex';
+      item.el.style.left = item.x.toFixed(1) + 'px';
+      item.el.style.top = (item.y + chosenDy).toFixed(1) + 'px';
+      item.el.style.opacity = opacity.toFixed(2);
+    }
+  }
+
+  // --- State and interaction ----------------------------------------------------
+  const INITIAL_YAW = -0.45;
+  const INITIAL_PITCH = 0.26;
+  let yaw = INITIAL_YAW;
+  let pitch = INITIAL_PITCH;
+  let autoSpin = true;
+  let isDragging = false;
+  let lastX = 0;
+  let lastY = 0;
+  let gridVisible = true;
+  let focusAnim = null;
+  let activeMissionId = null;
+  let loadStart = performance.now();
+  let textureReady = false;
+  let loadingDismissed = false;
+  const loadingEl = document.getElementById('loading');
+
+  const spinBtn = document.getElementById('toggleSpin');
+  const gridBtn = document.getElementById('toggleGrid');
+  const resetBtn = document.getElementById('resetView');
+  const missionsBtn = document.getElementById('toggleMissions');
+  const missionsPanel = document.getElementById('missions');
+  let missionsVisible = true;
+  const hintEl = document.getElementById('hint');
+  const buttonGroup = document.querySelector('.buttons');
+  const buttons = Array.prototype.slice.call(buttonGroup.querySelectorAll('button'));
+  const DEFAULT_HINT = 'Drag the globe to rotate it, zoom in for the 8K surface detail, or click a mission to focus its landing site.';
+
+  // --- Mission legend DOM ------------------------------------------------------
+  const missionListEl = document.getElementById('missionList');
+  const missionCountEl = document.getElementById('missionCount');
+  const detailEl = document.getElementById('detailStatus');
+  const detailText = document.getElementById('detailStatusText');
+  let hiResState = 'idle';
+  let detailHideTimer = null;
+
+  function showDetail(message, state) {
+    if (!detailEl) return;
+    if (detailHideTimer) {
+      clearTimeout(detailHideTimer);
+      detailHideTimer = null;
+    }
+    detailEl.hidden = false;
+    detailEl.classList.remove('is-done', 'is-ready', 'is-error');
+    if (state === 'ready') detailEl.classList.add('is-ready');
+    if (state === 'error') detailEl.classList.add('is-error');
+    detailText.textContent = message;
+    if (state !== 'loading') {
+      detailHideTimer = window.setTimeout(function () {
+        detailEl.classList.add('is-done');
+        detailHideTimer = window.setTimeout(function () {
+          detailEl.hidden = true;
+          detailEl.classList.remove('is-done');
+        }, 400);
+      }, 2600);
+    }
+  }
+
+  function loadHiResTexture() {
+    if (hiResState !== 'idle') return;
+    hiResState = 'loading';
+    showDetail('Loading 8K surface detail and MOLA relief…', 'loading');
+
+    const script = document.createElement('script');
+    script.src = 'mars-8k.js';
+    script.onload = function () {
+      const colorUrl = window.__MARS_8K_DATA_URL;
+      const reliefUrl = window.__MARS_MOLA_RELIEF_URL;
+      try { delete window.__MARS_8K_DATA_URL; } catch (err) {}
+      try { delete window.__MARS_MOLA_RELIEF_URL; } catch (err) {}
+      if (script.parentNode) script.parentNode.removeChild(script);
+
+      if (!colorUrl || colorUrl.indexOf('data:image/') !== 0) {
+        hiResState = 'error';
+        showDetail('8K detail unavailable; staying at 2K.', 'error');
+        return;
+      }
+
+      let finished = false;
+      function finish(message) {
+        if (finished) return;
+        finished = true;
+        hiResState = 'ready';
+        showDetail(message, 'ready');
+      }
+
+      const loader = new THREE.TextureLoader();
+      loader.load(colorUrl, function (tex) {
+        tex.encoding = THREE.sRGBEncoding;
+        tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        tex.wrapS = THREE.RepeatWrapping;
+        marsMaterial.map = tex;
+        marsMaterial.needsUpdate = true;
+        if (marsTexture && marsTexture.dispose) marsTexture.dispose();
+
+        if (reliefUrl && reliefUrl.indexOf('data:image/') === 0) {
+          loader.load(reliefUrl, function (reliefTex) {
+            reliefTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            reliefTex.wrapS = THREE.RepeatWrapping;
+            marsMaterial.bumpMap = reliefTex;
+            marsMaterial.needsUpdate = true;
+            applyRelief();
+            finish('8K surface detail and MOLA relief loaded.');
+          }, undefined, function () {
+            finish('8K surface detail loaded; MOLA relief stays at preview resolution.');
+          });
+        } else {
+          finish('8K surface detail loaded.');
+        }
+      }, undefined, function () {
+        hiResState = 'error';
+        showDetail('8K detail unavailable; staying at 2K.', 'error');
+      });
+    };
+    script.onerror = function () {
+      hiResState = 'error';
+      showDetail('8K detail unavailable; staying at 2K.', 'error');
+    };
+    document.head.appendChild(script);
+  }
+
+  // --- Cursor readout and Mars clock -------------------------------------------
+  const readLat = document.getElementById('readLat');
+  const readLon = document.getElementById('readLon');
+  const readElev = document.getElementById('readElev');
+  const readTime = document.getElementById('readTime');
+  const reliefSlider = document.getElementById('reliefSlider');
+  const reliefValue = document.getElementById('reliefValue');
+  const raycaster = new THREE.Raycaster();
+  const cursorSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 1);
+  const cursorNdc = new THREE.Vector2();
+  const cursorHit = new THREE.Vector3();
+  const cursorLocal = new THREE.Vector3();
+  let cursorInside = false;
+  let marsClock = { at: -1, mst: 0, eotHours: 0 };
+
+  function mod24(hours) {
+    return ((hours % 24) + 24) % 24;
+  }
+
+  // NASA GISS Mars24 algorithm (Allison & McEwen 2000), current leap-second offset.
+  function computeMarsClock(nowMs) {
+    const JDUT = 2440587.5 + nowMs / 86400000;
+    const JDTT = JDUT + 69.184 / 86400;
+    const dt = JDTT - 2451545.0;
+    const rad = Math.PI / 180;
+    const M = (19.3871 + 0.52402073 * dt) * rad;
+    const alphaFMS = 270.3871 + 0.524038496 * dt;
+    const perturbers = [
+      [0.0071, 2.2353, 49.409],
+      [0.0057, 2.7543, 168.173],
+      [0.0039, 1.1177, 191.837],
+      [0.0037, 15.7866, 21.736],
+      [0.0021, 2.1354, 15.704],
+      [0.0020, 2.4694, 95.528],
+      [0.0018, 32.8493, 49.095]
+    ];
+    let pbs = 0;
+    for (let i = 0; i < perturbers.length; i++) {
+      const p = perturbers[i];
+      pbs += p[0] * Math.cos((0.985626 * dt / p[1] + p[2]) * rad);
+    }
+    const eqCenter = (10.691 + 3e-7 * dt) * Math.sin(M)
+      + 0.623 * Math.sin(2 * M)
+      + 0.050 * Math.sin(3 * M)
+      + 0.005 * Math.sin(4 * M)
+      + 0.0005 * Math.sin(5 * M)
+      + pbs;
+    const Ls = (alphaFMS + eqCenter) * rad;
+    const eotDeg = 2.861 * Math.sin(2 * Ls)
+      - 0.071 * Math.sin(4 * Ls)
+      + 0.002 * Math.sin(6 * Ls)
+      - eqCenter;
+    const mst = mod24(24 * ((JDTT - 2451549.5) / 1.0274912517 + 44796.0 - 0.0009626));
+    return { mst: mst, eotHours: eotDeg / 15 };
+  }
+
+  function getMarsClock(nowMs) {
+    if (marsClock.at < 0 || nowMs - marsClock.at > 1000) {
+      const next = computeMarsClock(nowMs);
+      marsClock = { at: nowMs, mst: next.mst, eotHours: next.eotHours };
+    }
+    return marsClock;
+  }
+
+  function formatLat(lat) {
+    return Math.abs(lat).toFixed(1) + '° ' + (lat >= 0 ? 'N' : 'S');
+  }
+
+  function formatLon(lon) {
+    let rounded = Math.round(lon * 10) / 10;
+    if (rounded >= 360) rounded -= 360;
+    return rounded.toFixed(1) + '° E';
+  }
+
+  function formatElevation(elev) {
+    const rounded = Math.round(elev / 10) * 10;
+    const sign = rounded < 0 ? '−' : (rounded > 0 ? '+' : '');
+    return sign + Math.abs(rounded).toLocaleString('en-US') + ' m';
+  }
+
+  function formatClock(hours) {
+    const total = Math.round(hours * 3600) % 86400;
+    const hh = String(Math.floor(total / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+    const ss = String(total % 60).padStart(2, '0');
+    return hh + ':' + mm + ':' + ss;
+  }
+
+  function setReadoutEmpty() {
+    readLat.textContent = '—';
+    readLon.textContent = '—';
+    readElev.textContent = '—';
+    readTime.textContent = '—';
+  }
+
+  function updateCursorReadout() {
+    if (!cursorInside) return;
+    raycaster.setFromCamera(cursorNdc, camera);
+    const hit = raycaster.ray.intersectSphere(cursorSphere, cursorHit);
+    if (!hit) {
+      setReadoutEmpty();
+      return;
+    }
+    cursorLocal.copy(hit);
+    marsGroup.worldToLocal(cursorLocal);
+    const lat = THREE.MathUtils.radToDeg(Math.asin(Math.max(-1, Math.min(1, cursorLocal.y))));
+    let lon = THREE.MathUtils.radToDeg(Math.atan2(cursorLocal.x, cursorLocal.z));
+    lon = (lon + 360) % 360;
+
+    readLat.textContent = formatLat(lat);
+    readLon.textContent = formatLon(lon);
+
+    const elevation = sampleMolaElevation(lat, lon);
+    readElev.textContent = elevation === null ? '—' : formatElevation(elevation);
+
+    const clock = getMarsClock(Date.now());
+    readTime.textContent = formatClock(mod24(clock.mst + lon / 15 + clock.eotHours));
+  }
+
+  function updateReliefUI() {
+    reliefStrength = parseFloat(reliefSlider.value);
+    const label = Number.isInteger(reliefStrength) ? String(reliefStrength) : reliefStrength.toFixed(1);
+    reliefValue.textContent = label + '×';
+    applyRelief();
+  }
+  reliefSlider.addEventListener('input', updateReliefUI);
+  updateReliefUI();
+
+  window.addEventListener('pointermove', function (e) {
+    if (e.target !== canvas) {
+      cursorInside = false;
+      setReadoutEmpty();
+    }
+  });
+
+  missionCountEl.textContent = String(MISSIONS.length);
+  const missionRows = new Map();
+
+  MISSIONS.slice().sort(function (a, b) { return b.year - a.year; }).forEach(function (m) {
+    const color = AGENCY_COLORS[m.agency];
+    const landed = m.status === 'landed';
+    const li = document.createElement('li');
+    const row = document.createElement('a');
+    row.className = 'mission-row';
+    row.href = WIKI[m.id];
+    row.target = '_blank';
+    row.rel = 'noopener noreferrer';
+    row.dataset.id = m.id;
+    row.title = (m.note ? m.note + ' ' : '') + 'Opens Wikipedia in a new tab; click also brings the site to the front.';
+
+    const dot = document.createElement('span');
+    dot.className = 'site-dot' + (landed ? '' : ' hollow');
+    dot.style.setProperty('--c', color);
+
+    const text = document.createElement('span');
+    text.className = 'mission-text';
+    const top = document.createElement('span');
+    top.className = 'mission-top';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'mission-name';
+    nameEl.textContent = m.name;
+    const metaEl = document.createElement('span');
+    metaEl.className = 'mission-meta';
+    metaEl.textContent = m.agency + ' · ' + m.year;
+    top.appendChild(nameEl);
+    top.appendChild(metaEl);
+    const coordsEl = document.createElement('span');
+    coordsEl.className = 'mission-coords';
+    coordsEl.textContent = formatCoord(m.lat, m.lon);
+    text.appendChild(top);
+    text.appendChild(coordsEl);
+
+    row.appendChild(dot);
+    row.appendChild(text);
+    const ext = document.createElement('span');
+    ext.className = 'external';
+    ext.setAttribute('aria-hidden', 'true');
+    ext.textContent = '↗';
+    row.appendChild(ext);
+    li.appendChild(row);
+    missionListEl.appendChild(li);
+    missionRows.set(m.id, row);
+
+    row.addEventListener('click', function () {
+      focusMission(m);
+    });
+  });
+  refreshPanelRects();
+
+  function syncTitles() {
+    buttons.forEach(function (b) { b.title = b.dataset.hint; });
+  }
+  function showHint(text) { hintEl.textContent = text; }
+  buttons.forEach(function (b) {
+    b.addEventListener('pointerenter', function () { showHint(b.dataset.hint); });
+    b.addEventListener('focus', function () { showHint(b.dataset.hint); });
+  });
+  buttonGroup.addEventListener('pointerleave', function () { showHint(DEFAULT_HINT); });
+  buttonGroup.addEventListener('focusout', function (e) {
+    if (!buttonGroup.contains(e.relatedTarget)) showHint(DEFAULT_HINT);
+  });
+
+  function updateSpinUI() {
+    spinBtn.textContent = autoSpin ? 'Pause rotation' : 'Resume rotation';
+    spinBtn.dataset.hint = autoSpin
+      ? 'Stops the globe wherever you like so you can read coordinates calmly.'
+      : 'Starts the slow spin again, about one turn per minute.';
+    syncTitles();
+  }
+
+  function setActiveMission(id) {
+    activeMissionId = id;
+    missionRows.forEach(function (row, mid) {
+      const on = mid === id;
+      row.classList.toggle('active', on);
+      if (on) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+    });
+  }
+
+  function focusMission(m) {
+    autoSpin = false;
+    focusAnim = {
+      fromYaw: yaw,
+      fromPitch: pitch,
+      toYaw: yaw + shortestAngle(-THREE.MathUtils.degToRad(m.lon) - yaw),
+      toPitch: Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, THREE.MathUtils.degToRad(m.lat))),
+      start: performance.now(),
+      dur: 850
+    };
+    setActiveMission(m.id);
+    updateSpinUI();
+  }
+
+  spinBtn.addEventListener('click', function () {
+    autoSpin = !autoSpin;
+    focusAnim = null;
+    if (autoSpin) setActiveMission(null);
+    updateSpinUI();
+    if (document.activeElement === spinBtn) showHint(spinBtn.dataset.hint);
+  });
+
+  gridBtn.addEventListener('click', function () {
+    gridVisible = !gridVisible;
+    gridGroup.visible = gridVisible;
+    gridBtn.textContent = gridVisible ? 'Hide 30° grid' : 'Show 30° grid';
+    gridBtn.dataset.hint = gridVisible
+      ? 'Hides the 30° parallels and meridians; the equator and prime meridian stay visible.'
+      : 'Shows the 30° parallels and meridians; the equator and prime meridian stay visible.';
+    syncTitles();
+    if (document.activeElement === gridBtn) showHint(gridBtn.dataset.hint);
+  });
+
+  function resetView() {
+    yaw = INITIAL_YAW;
+    pitch = INITIAL_PITCH;
+    targetDistance = baseDistance;
+    hasUserZoomed = false;
+    focusAnim = null;
+    setActiveMission(null);
+  }
+  resetBtn.addEventListener('click', resetView);
+
+  missionsBtn.addEventListener('click', function () {
+    missionsVisible = !missionsVisible;
+    missionsPanel.hidden = !missionsVisible;
+    if (!missionsVisible) {
+      focusAnim = null;
+      setActiveMission(null);
+    }
+    missionsBtn.textContent = missionsVisible ? 'Hide missions' : 'Show missions';
+    missionsBtn.dataset.hint = missionsVisible
+      ? 'Hides the surface missions panel and every mission marker on the globe; reference features stay visible.'
+      : 'Shows the surface missions panel and the mission markers on the globe.';
+    syncTitles();
+    if (document.activeElement === missionsBtn) showHint(missionsBtn.dataset.hint);
+    refreshPanelRects();
+    baseDistance = computeBaseDistance();
+    if (!hasUserZoomed) targetDistance = baseDistance;
+  });
+  syncTitles();
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button !== undefined && e.button !== 0) return;
+    focusAnim = null;
+    setActiveMission(null);
+    isDragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.classList.add('dragging');
+    if (canvas.setPointerCapture) canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    const rect = canvas.getBoundingClientRect();
+    cursorNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    cursorNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    cursorInside = true;
+    if (!isDragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    yaw += dx * 0.007;
+    pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch + dy * 0.006));
+  });
+  canvas.addEventListener('pointerleave', function () {
+    cursorInside = false;
+    setReadoutEmpty();
+  });
+  function endDrag(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    canvas.classList.remove('dragging');
+    if (canvas.releasePointerCapture && e && e.pointerId !== undefined) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+  canvas.addEventListener('lostpointercapture', function () {
+    isDragging = false;
+    canvas.classList.remove('dragging');
+  });
+
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    hasUserZoomed = true;
+    targetDistance = Math.max(1.25, Math.min(11, targetDistance * Math.exp(e.deltaY * 0.0012)));
+    if (targetDistance < 3.5) loadHiResTexture();
+  }, { passive: false });
+
+  // --- Animation -----------------------------------------------------------------
+  const clock = new THREE.Clock();
+  function frame() {
+    requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 0.05);
+
+    if (focusAnim) {
+      const k = Math.min(1, (performance.now() - focusAnim.start) / focusAnim.dur);
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      yaw = focusAnim.fromYaw + (focusAnim.toYaw - focusAnim.fromYaw) * e;
+      pitch = focusAnim.fromPitch + (focusAnim.toPitch - focusAnim.fromPitch) * e;
+      if (k >= 1) focusAnim = null;
+    } else if (autoSpin && !isDragging) {
+      yaw += dt * 0.12;
+    }
+    distance += (targetDistance - distance) * Math.min(1, dt * 9);
+
+    marsGroup.rotation.x = pitch;
+    marsGroup.rotation.y = yaw;
+    camera.position.z = distance;
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    marsGroup.updateMatrixWorld(true);
+
+    renderer.render(scene, camera);
+    updateLabels();
+    updateCursorReadout();
+
+    if (textureReady && !loadingDismissed && performance.now() - loadStart >= 900) {
+      loadingDismissed = true;
+      if (loadingEl) {
+        loadingEl.classList.add('is-hidden');
+        window.setTimeout(function () {
+          if (loadingEl.parentNode) loadingEl.parentNode.removeChild(loadingEl);
+        }, 700);
+      }
+    }
+  }
+  frame();
+
+  // Expose a tiny handle for debugging in the console.
+  window.__marsGlobe = {
+    state: function () {
+      return {
+        yaw: yaw,
+        pitch: pitch,
+        distance: distance,
+        baseDistance: baseDistance,
+        autoSpin: autoSpin,
+        gridVisible: gridVisible,
+        activeMissionId: activeMissionId,
+        missionsVisible: missionsVisible,
+        hiResState: hiResState
+      };
+    }
+  };
+})();
+</script>
+</body>
+</html>

@@ -1343,6 +1343,33 @@
 
   missionCountEl.textContent = String(MISSIONS.length);
   const missionRows = new Map();
+  let missionOpenTimer = null;
+
+  function openMissionWiki(m) {
+    const url = WIKI[m.id];
+    const win = window.open(url, '_blank');
+    if (win) {
+      try { win.opener = null; } catch (err) {}
+      return;
+    }
+    // Popup blocked: fall back to a real link activation.
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function scheduleMissionWiki(m) {
+    if (missionOpenTimer) clearTimeout(missionOpenTimer);
+    missionOpenTimer = window.setTimeout(function () {
+      missionOpenTimer = null;
+      openMissionWiki(m);
+    }, 1000);
+  }
 
   MISSIONS.slice().sort(function (a, b) { return b.year - a.year; }).forEach(function (m) {
     const color = AGENCY_COLORS[m.agency];
@@ -1354,7 +1381,7 @@
     row.target = '_blank';
     row.rel = 'noopener noreferrer';
     row.dataset.id = m.id;
-    row.title = (m.note ? m.note + ' ' : '') + 'Opens Wikipedia in a new tab; click also brings the site to the front.';
+    row.title = (m.note ? m.note + ' ' : '') + 'First turns the globe to the site, then opens Wikipedia in a new tab.';
 
     const dot = document.createElement('span');
     dot.className = 'site-dot' + (landed ? '' : ' hollow');
@@ -1389,8 +1416,11 @@
     missionListEl.appendChild(li);
     missionRows.set(m.id, row);
 
-    row.addEventListener('click', function () {
+    row.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
       focusMission(m);
+      scheduleMissionWiki(m);
     });
   });
   refreshPanelRects();

@@ -15,7 +15,7 @@ An interactive 3D globe of Mars in a single web page: latitude and longitude, MO
 - **MOLA relief** baked into the globe as a bump map, with a vertical exaggeration slider from 0× to 4×.
 - **16 surface missions**, newest first: Mars 2, Mars 3, Mars 6, Viking 1, Viking 2, Pathfinder & Sojourner, Mars Polar Lander, Beagle 2, Spirit, Opportunity, Phoenix, Curiosity, Schiaparelli, InSight, Perseverance & Ingenuity and Zhurong. Successful landings have filled dots; crashed or lost missions have hollow dots.
 - **Cursor readout**: latitude, longitude, approximate MOLA elevation above the areoid and **local true solar time**, computed with the NASA GISS Mars24 algorithm.
-- **Wikipedia links**: every mission row and every map label opens its English Wikipedia page in a new tab. Clicking a mission row also turns the globe to its landing site.
+- **Wikipedia links**: every mission row and every map label opens its English Wikipedia page in a new tab. Clicking a mission row first turns the globe to its landing site, then opens Wikipedia after the move; labels open immediately.
 - **Progressive detail**: the page starts with a 2K texture. When you zoom in, an 8K color texture and a 4K MOLA relief map are loaded on demand. A status badge shows the load and falls back to the 2K view if the detail files are unavailable.
 - **English UI** throughout, with keyboard-focusable controls and reduced-motion support for the loading animations.
 
@@ -30,7 +30,7 @@ An interactive 3D globe of Mars in a single web page: latitude and longitude, MO
 | Reset the view | **Reset view** |
 | Show / hide the missions panel | **Hide missions** / **Show missions** |
 | Change the relief | **Relief** slider in the Cursor panel |
-| Open a mission or feature on Wikipedia | Click a mission row or any label on the globe |
+| Open a mission or feature on Wikipedia | Click a mission row (the globe turns to the site first) or any label on the globe |
 
 `Hide missions` removes both the right-hand panel and all mission markers and labels from the globe; reference features stay visible.
 
